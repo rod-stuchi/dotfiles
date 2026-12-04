@@ -328,6 +328,8 @@ layout {
 // not a long-running daemon.
 spawn-at-startup "/home/rods/.scripts/cycle-wallpaper-niri.sh"
 
+spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+
 // Uncomment this line to ask the clients to omit their client-side decorations if possible.
 // If the client will specifically ask for CSD, the request will be honored.
 // Additionally, clients will be informed that they are tiled, removing some client-side rounded corners.
@@ -494,6 +496,14 @@ window-rule {
     default-column-width { proportion 0.25; }
 }
 
+// niri-keymap-help (Mod+Ctrl+Slash): searchable keymap reference.
+window-rule {
+    match app-id=r#"^io\.github\.niri_keymap_help$"#
+    open-floating true
+    default-window-height { proportion 0.7; }
+    default-column-width { fixed 920; }
+}
+
 // Example: enable rounded corners for all windows.
 // (This example rule is commented out with a "/-" in front.)
 window-rule {
@@ -515,29 +525,32 @@ binds {
     // Mod-Shift-/, which is usually the same as Mod-?,
     // shows a list of important hotkeys.
     Mod+Shift+Slash { show-hotkey-overlay; }
+    Mod+Ctrl+Slash hotkey-overlay-title="Help: search keymaps" { spawn-sh "$HOME/.local/bin/niri-keymap-help"; }
 
-    Mod+Ctrl+Shift+F hotkey-overlay-title="Toggle windowed fullscreen" { toggle-windowed-fullscreen; }
+    Mod+Ctrl+Shift+F hotkey-overlay-title="Window: toggle windowed fullscreen" { toggle-windowed-fullscreen; }
 
     // Suggested binds for running programs: terminal, app launcher, screen locker.
-    Mod+T hotkey-overlay-title="Open a Terminal" { spawn "kitty"; }
-    Mod+Return hotkey-overlay-title="Open a Terminal" { spawn "kitty"; }
-    Mod+Shift+Return hotkey-overlay-title="Open a Terminal: Kitty (float)" { spawn "kitty" "--class=floating-kitty"; }
-    Mod+Alt+Space hotkey-overlay-title="Keyboard layout: next layout" { spawn "bash" "-c" "$HOME/.scripts/niri-keyboard-layout-switcher_waybar.sh --toggle"; }
-    Mod+Alt+w hotkey-overlay-title="Change Wallpaper" { spawn "bash" "-c" "$HOME/.scripts/cycle-wallpaper-niri.sh"; }
-    Mod+Alt+d hotkey-overlay-title="Dynamic Screen Cast" { spawn "bash" "-c" "niri msg action set-dynamic-cast-window --id \"$(niri msg --json pick-window | jq .id)\""; }
-    Mod+Alt+o hotkey-overlay-title="Toggle Inactive Opacity" { spawn-sh "$HOME/.local/bin/uv run --script $HOME/.config/niri/toggle.py opacity"; }
-    Mod+Alt+b hotkey-overlay-title="Toggle Blur" { spawn-sh "$HOME/.local/bin/uv run --script $HOME/.config/niri/toggle.py blur"; }
-    Mod+Alt+s hotkey-overlay-title="Toggle Shadow" { spawn-sh "$HOME/.local/bin/uv run --script $HOME/.config/niri/toggle.py shadow"; }
-    Alt+4 hotkey-overlay-title="Screenshot: Region" { spawn "bash" "-c" "$HOME/.scripts/niri-screenshot.sh -m region"; }
-    Alt+8 { spawn-sh "niri msg --json focused-window | jq . > /tmp/wprop-pipe"; }
 
-    Super+Alt+p { spawn-sh "wezterm start --class=infloatmode pulsemixer > /dev/null 2>&1"; }
-    Super+Alt+i { spawn "pavucontrol"; }
-    Super+Alt+o { spawn "easyeffects"; }
+    // App: terminal (kitty)
+    Mod+T hotkey-overlay-title="Open a Terminal" { spawn "kitty"; }
+    Mod+Return hotkey-overlay-title="App: terminal (kitty)" { spawn "kitty"; }
+    Mod+Shift+Return hotkey-overlay-title="App: floating terminal (kitty)" { spawn "kitty" "--class=floating-kitty"; }
+    Mod+Alt+Space hotkey-overlay-title="Keyboard: next layout" { spawn "bash" "-c" "$HOME/.scripts/niri-keyboard-layout-switcher_waybar.sh --toggle"; }
+    Mod+Alt+w hotkey-overlay-title="Wallpaper: next" { spawn "bash" "-c" "$HOME/.scripts/cycle-wallpaper-niri.sh"; }
+    Mod+Alt+d hotkey-overlay-title="Screencast: pick window for dynamic cast" { spawn "bash" "-c" "niri msg action set-dynamic-cast-window --id \"$(niri msg --json pick-window | jq .id)\""; }
+    Mod+Alt+o hotkey-overlay-title="Toggle: inactive-window opacity" { spawn-sh "$HOME/.local/bin/uv run --script $HOME/.config/niri/toggle.py opacity"; }
+    Mod+Alt+b hotkey-overlay-title="Toggle: blur" { spawn-sh "$HOME/.local/bin/uv run --script $HOME/.config/niri/toggle.py blur"; }
+    Mod+Alt+s hotkey-overlay-title="Toggle: shadows" { spawn-sh "$HOME/.local/bin/uv run --script $HOME/.config/niri/toggle.py shadow"; }
+    Alt+4 hotkey-overlay-title="Screenshot: region" { spawn "bash" "-c" "$HOME/.scripts/niri-screenshot.sh -m region"; }
+    Alt+8 hotkey-overlay-title="Debug: dump focused window to /tmp/wprop-pipe" { spawn-sh "niri msg --json focused-window | jq . > /tmp/wprop-pipe"; }
+
+    Super+Alt+p hotkey-overlay-title="Audio: mixer (pulsemixer)" { spawn-sh "wezterm start --class=infloatmode pulsemixer > /dev/null 2>&1"; }
+    Super+Alt+i hotkey-overlay-title="Audio: volume control (pavucontrol)" { spawn "pavucontrol"; }
+    Super+Alt+o hotkey-overlay-title="Audio: effects (EasyEffects)" { spawn "easyeffects"; }
 
     // ========================== Emojis ==========================
-    Alt+9        hotkey-overlay-title="Emoji selector" { spawn-sh "$HOME/.scripts/emoji/fuzzel-emoji.sh"; }
-    Alt+Shift+9  hotkey-overlay-title="Emoji random"   { spawn-sh "$HOME/.scripts/emoji/choice-clip.sh"; }
+    Alt+9 hotkey-overlay-title="Emoji: picker" { spawn-sh "$HOME/.scripts/emoji/fuzzel-emoji.sh"; }
+    Alt+Shift+9 hotkey-overlay-title="Emoji: copy a random one" { spawn-sh "$HOME/.scripts/emoji/choice-clip.sh"; }
     // ========================== Emojis ==========================
 
     // ========================== CopyQ ==========================
@@ -545,23 +558,24 @@ binds {
     // ========================== CopyQ ==========================
 
     // ========================= MakoCtl =========================
-    Ctrl+Shift+Space     hotkey-overlay-title="Mako: dismiss"      { spawn "makoctl" "dismiss"; }
-    Ctrl+Shift+Backslash hotkey-overlay-title="Mako: restore last" { spawn "makoctl" "restore"; }
-    Ctrl+Alt+Space       hotkey-overlay-title="Mako: dismiss all"  { spawn "makoctl" "dismiss" "--all"; }
-    Ctrl+Alt+Backspace   hotkey-overlay-title="Mako: reaload"      { spawn "makoctl" "reload"; }
+    Ctrl+Shift+Space hotkey-overlay-title="Notifications: dismiss" { spawn "makoctl" "dismiss"; }
+    Ctrl+Shift+Backslash hotkey-overlay-title="Notifications: restore last" { spawn "makoctl" "restore"; }
+    Ctrl+Alt+Space hotkey-overlay-title="Notifications: dismiss all" { spawn "makoctl" "dismiss" "--all"; }
+    Ctrl+Alt+Backspace hotkey-overlay-title="Notifications: reload mako" { spawn "makoctl" "reload"; }
     // ========================= MakoCtl =========================
 
     // ======================== PlayerCtl ========================
-    Ctrl+Alt+P       allow-when-locked=true hotkey-overlay-title="Player: pause"    { spawn "playerctl" "play-pause"; }
-    Ctrl+Alt+Shift+h hotkey-overlay-title="Player: -5 secs"  { spawn "playerctl" "position" "5-"; }
-    Ctrl+Alt+h       hotkey-overlay-title="Player: -10 secs" { spawn "playerctl" "position" "10-"; }
-    Ctrl+Alt+l       hotkey-overlay-title="Player: +10 secs" { spawn "playerctl" "position" "10+"; }
+    Ctrl+Alt+P       allow-when-locked=true hotkey-overlay-title="Media: play/pause" { spawn "playerctl" "play-pause"; }
+    Ctrl+Alt+Shift+h hotkey-overlay-title="Media: back 5 s" { spawn "playerctl" "position" "5-"; }
+    Ctrl+Alt+h hotkey-overlay-title="Media: back 10 s" { spawn "playerctl" "position" "10-"; }
+    Ctrl+Alt+l hotkey-overlay-title="Media: forward 10 s" { spawn "playerctl" "position" "10+"; }
     // ======================== PlayerCtl ========================
 
+    // App: launcher (fuzzel)
     Mod+D hotkey-overlay-title="Run an Application: fuzzel" { spawn "fuzzel"; }
-    Mod+Space hotkey-overlay-title="Run an Application: fuzzel" { spawn "fuzzel"; }
+    Mod+Space hotkey-overlay-title="App: launcher (fuzzel)" { spawn "fuzzel"; }
     // Super+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
-    Super+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "/home/rods/.scripts/sway-lock.sh"; }
+    Super+Alt+L hotkey-overlay-title="Session: lock screen" { spawn "/home/rods/.scripts/sway-lock.sh"; }
 
     // You can also use a shell. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument in the end.
@@ -571,67 +585,83 @@ binds {
     // Example volume keys mappings for PipeWire & WirePlumber.
     // The allow-when-locked=true property makes them work even when the session is locked.
     // XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+; wpctl set-volume 62 0.05+;"; }
-    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh up"; }
-    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh down"; }
-    XF86AudioMute        allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh mute"; }
-    Shift+XF86AudioMute  allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh mute-external"; }
-    XF86AudioMicMute     allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"; }
+    XF86AudioRaiseVolume hotkey-overlay-title="Audio: volume up" allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh up"; }
+    XF86AudioLowerVolume hotkey-overlay-title="Audio: volume down" allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh down"; }
+    XF86AudioMute hotkey-overlay-title="Audio: mute output" allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh mute"; }
+    Shift+XF86AudioMute hotkey-overlay-title="Audio: mute LG monitor (DDC)" allow-when-locked=true { spawn-sh "$HOME/.scripts/niri-volume.sh mute-external"; }
+    XF86AudioMicMute hotkey-overlay-title="Audio: mute microphone" allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"; }
     // ======================= Audio wpctl =======================
 
     // Open/close the Overview: a zoomed-out view of workspaces and windows.
     // You can also move the mouse into the top-left hot corner,
     // or do a four-finger swipe up on a touchpad.
-    Mod+O repeat=false { toggle-overview; }
+    Mod+O hotkey-overlay-title="Overview: toggle" repeat=false { toggle-overview; }
 
-    Mod+Q { close-window; }
+    Mod+Q hotkey-overlay-title="Window: close" { close-window; }
 
+    // Focus: column left
     Mod+Left  { focus-column-left; }
+    // Focus: window down
     Mod+Down  { focus-window-down; }
+    // Focus: window up
     Mod+Up    { focus-window-up; }
+    // Focus: column right
     Mod+Right { focus-column-right; }
-    Mod+H     { focus-column-left; }
+    Mod+H hotkey-overlay-title="Focus: column left" { focus-column-left; }
     // Mod+J     { focus-window-down; }
     // Mod+K     { focus-window-up; }
-    Mod+L     { focus-column-right; }
+    Mod+L hotkey-overlay-title="Focus: column right" { focus-column-right; }
 
+    // Move: column left
     Mod+Ctrl+Left  { move-column-left; }
+    // Move: window down
     Mod+Ctrl+Down  { move-window-down; }
+    // Move: window up
     Mod+Ctrl+Up    { move-window-up; }
+    // Move: column right
     Mod+Ctrl+Right { move-column-right; }
-    Mod+Ctrl+H     { move-column-left; }
+    Mod+Ctrl+H hotkey-overlay-title="Move: column left" { move-column-left; }
     // Mod+Ctrl+J     { move-window-down; }
     // Mod+Ctrl+K     { move-window-up; }
-    Mod+Ctrl+L     { move-column-right; }
+    Mod+Ctrl+L hotkey-overlay-title="Move: column right" { move-column-right; }
 
     // Alternative commands that move across workspaces when reaching
     // the first or last window in a column.
-    Mod+J          { focus-window-or-workspace-down; }
-    Mod+K          { focus-window-or-workspace-up; }
-    Mod+Ctrl+J     { move-window-down-or-to-workspace-down; }
-    Mod+Ctrl+K     { move-window-up-or-to-workspace-up; }
+    Mod+J hotkey-overlay-title="Focus: window or workspace down" { focus-window-or-workspace-down; }
+    Mod+K hotkey-overlay-title="Focus: window or workspace up" { focus-window-or-workspace-up; }
+    Mod+Ctrl+J hotkey-overlay-title="Move: window down (or to workspace)" { move-window-down-or-to-workspace-down; }
+    Mod+Ctrl+K hotkey-overlay-title="Move: window up (or to workspace)" { move-window-up-or-to-workspace-up; }
 
-    Mod+Home { focus-column-first; }
-    Mod+End  { focus-column-last; }
-    Mod+Ctrl+Home { move-column-to-first; }
-    Mod+Ctrl+End  { move-column-to-last; }
+    Mod+Home hotkey-overlay-title="Focus: first column" { focus-column-first; }
+    Mod+End hotkey-overlay-title="Focus: last column" { focus-column-last; }
+    Mod+Ctrl+Home hotkey-overlay-title="Move: column to first" { move-column-to-first; }
+    Mod+Ctrl+End hotkey-overlay-title="Move: column to last" { move-column-to-last; }
 
+    // Focus: monitor left
     Mod+Shift+Left  { focus-monitor-left; }
+    // Focus: monitor down
     Mod+Shift+Down  { focus-monitor-down; }
+    // Focus: monitor up
     Mod+Shift+Up    { focus-monitor-up; }
+    // Focus: monitor right
     Mod+Shift+Right { focus-monitor-right; }
-    Mod+Shift+H     { focus-monitor-left; }
-    Mod+Shift+J     { focus-monitor-down; }
-    Mod+Shift+K     { focus-monitor-up; }
-    Mod+Shift+L     { focus-monitor-right; }
+    Mod+Shift+H hotkey-overlay-title="Focus: monitor left" { focus-monitor-left; }
+    Mod+Shift+J hotkey-overlay-title="Focus: monitor down" { focus-monitor-down; }
+    Mod+Shift+K hotkey-overlay-title="Focus: monitor up" { focus-monitor-up; }
+    Mod+Shift+L hotkey-overlay-title="Focus: monitor right" { focus-monitor-right; }
 
+    // Move: column to monitor left
     Mod+Shift+Ctrl+Left  { move-column-to-monitor-left; }
+    // Move: column to monitor down
     Mod+Shift+Ctrl+Down  { move-column-to-monitor-down; }
+    // Move: column to monitor up
     Mod+Shift+Ctrl+Up    { move-column-to-monitor-up; }
+    // Move: column to monitor right
     Mod+Shift+Ctrl+Right { move-column-to-monitor-right; }
-    Mod+Shift+Ctrl+H     { move-column-to-monitor-left; }
-    Mod+Shift+Ctrl+J     { move-column-to-monitor-down; }
-    Mod+Shift+Ctrl+K     { move-column-to-monitor-up; }
-    Mod+Shift+Ctrl+L     { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+H hotkey-overlay-title="Move: column to monitor left" { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+J hotkey-overlay-title="Move: column to monitor down" { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+K hotkey-overlay-title="Move: column to monitor up" { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+L hotkey-overlay-title="Move: column to monitor right" { move-column-to-monitor-right; }
 
     // Alternatively, there are commands to move just a single window:
     // Mod+Shift+Ctrl+Left  { move-window-to-monitor-left; }
@@ -641,23 +671,29 @@ binds {
     // Mod+Shift+Ctrl+Left  { move-workspace-to-monitor-left; }
     // ...
 
+    // Focus: workspace down
     Mod+Page_Down      { focus-workspace-down; }
+    // Focus: workspace up
     Mod+Page_Up        { focus-workspace-up; }
-    Mod+U              { focus-workspace-down; }
-    Mod+I              { focus-workspace-up; }
+    Mod+U hotkey-overlay-title="Focus: workspace down" { focus-workspace-down; }
+    Mod+I hotkey-overlay-title="Focus: workspace up" { focus-workspace-up; }
+    // Move: column to workspace down
     Mod+Ctrl+Page_Down { move-column-to-workspace-down; }
+    // Move: column to workspace up
     Mod+Ctrl+Page_Up   { move-column-to-workspace-up; }
-    Mod+Ctrl+U         { move-column-to-workspace-down; }
-    Mod+Ctrl+I         { move-column-to-workspace-up; }
+    Mod+Ctrl+U hotkey-overlay-title="Move: column to workspace down" { move-column-to-workspace-down; }
+    Mod+Ctrl+I hotkey-overlay-title="Move: column to workspace up" { move-column-to-workspace-up; }
 
     // Alternatively, there are commands to move just a single window:
     // Mod+Ctrl+Page_Down { move-window-to-workspace-down; }
     // ...
 
+    // Move: workspace down
     Mod+Shift+Page_Down { move-workspace-down; }
+    // Move: workspace up
     Mod+Shift+Page_Up   { move-workspace-up; }
-    Mod+Shift+U         { move-workspace-down; }
-    Mod+Shift+I         { move-workspace-up; }
+    Mod+Shift+U hotkey-overlay-title="Move: workspace down" { move-workspace-down; }
+    Mod+Shift+I hotkey-overlay-title="Move: workspace up" { move-workspace-up; }
 
     // You can bind mouse wheel scroll ticks using the following syntax.
     // These binds will change direction based on the natural-scroll setting.
@@ -665,21 +701,35 @@ binds {
     // To avoid scrolling through workspaces really fast, you can use
     // the cooldown-ms property. The bind will be rate-limited to this value.
     // You can set a cooldown on any bind, but it's most useful for the wheel.
+
+    // Focus: workspace down (wheel)
     Mod+WheelScrollDown      cooldown-ms=150 { focus-workspace-down; }
+    // Focus: workspace up (wheel)
     Mod+WheelScrollUp        cooldown-ms=150 { focus-workspace-up; }
+    // Move: column to workspace down (wheel)
     Mod+Ctrl+WheelScrollDown cooldown-ms=150 { move-column-to-workspace-down; }
+    // Move: column to workspace up (wheel)
     Mod+Ctrl+WheelScrollUp   cooldown-ms=150 { move-column-to-workspace-up; }
 
+    // Focus: column right (wheel)
     Mod+WheelScrollRight      { focus-column-right; }
+    // Focus: column left (wheel)
     Mod+WheelScrollLeft       { focus-column-left; }
+    // Move: column right (wheel)
     Mod+Ctrl+WheelScrollRight { move-column-right; }
+    // Move: column left (wheel)
     Mod+Ctrl+WheelScrollLeft  { move-column-left; }
 
     // Usually scrolling up and down with Shift in applications results in
     // horizontal scrolling; these binds replicate that.
+
+    // Focus: column right (wheel)
     Mod+Shift+WheelScrollDown      { focus-column-right; }
+    // Focus: column left (wheel)
     Mod+Shift+WheelScrollUp        { focus-column-left; }
+    // Move: column right (wheel)
     Mod+Ctrl+Shift+WheelScrollDown { move-column-right; }
+    // Move: column left (wheel)
     Mod+Ctrl+Shift+WheelScrollUp   { move-column-left; }
 
     // Similarly, you can bind touchpad scroll "ticks".
@@ -699,23 +749,39 @@ binds {
     //
     // For example, with 2 workspaces + 1 empty, indices 3, 4, 5 and so on
     // will all refer to the 3rd workspace.
-    Mod+1 { focus-workspace 1; }
+    Mod+1 hotkey-overlay-title="Workspace: focus 1–9" { focus-workspace 1; }
+    // Workspace: focus 2
     Mod+2 { focus-workspace 2; }
+    // Workspace: focus 3
     Mod+3 { focus-workspace 3; }
+    // Workspace: focus 4
     Mod+4 { focus-workspace 4; }
+    // Workspace: focus 5
     Mod+5 { focus-workspace 5; }
+    // Workspace: focus 6
     Mod+6 { focus-workspace 6; }
+    // Workspace: focus 7
     Mod+7 { focus-workspace 7; }
+    // Workspace: focus 8
     Mod+8 { focus-workspace 8; }
+    // Workspace: focus 9
     Mod+9 { focus-workspace 9; }
-    Mod+Ctrl+1 { move-column-to-workspace 1; }
+    Mod+Ctrl+1 hotkey-overlay-title="Move: column to workspace 1–9" { move-column-to-workspace 1; }
+    // Move: column to workspace 2
     Mod+Ctrl+2 { move-column-to-workspace 2; }
+    // Move: column to workspace 3
     Mod+Ctrl+3 { move-column-to-workspace 3; }
+    // Move: column to workspace 4
     Mod+Ctrl+4 { move-column-to-workspace 4; }
+    // Move: column to workspace 5
     Mod+Ctrl+5 { move-column-to-workspace 5; }
+    // Move: column to workspace 6
     Mod+Ctrl+6 { move-column-to-workspace 6; }
+    // Move: column to workspace 7
     Mod+Ctrl+7 { move-column-to-workspace 7; }
+    // Move: column to workspace 8
     Mod+Ctrl+8 { move-column-to-workspace 8; }
+    // Move: column to workspace 9
     Mod+Ctrl+9 { move-column-to-workspace 9; }
 
     // Alternatively, there are commands to move just a single window:
@@ -727,28 +793,28 @@ binds {
     // The following binds move the focused window in and out of a column.
     // If the window is alone, they will consume it into the nearby column to the side.
     // If the window is already in a column, they will expel it out.
-    Mod+BracketLeft  { consume-or-expel-window-left; }
-    Mod+BracketRight { consume-or-expel-window-right; }
+    Mod+BracketLeft hotkey-overlay-title="Column: consume or expel window left" { consume-or-expel-window-left; }
+    Mod+BracketRight hotkey-overlay-title="Column: consume or expel window right" { consume-or-expel-window-right; }
 
     // Consume one window from the right to the bottom of the focused column.
-    Mod+Comma  { consume-window-into-column; }
+    Mod+Comma hotkey-overlay-title="Column: consume window from right" { consume-window-into-column; }
     // Expel the bottom window from the focused column to the right.
-    Mod+Period { expel-window-from-column; }
+    Mod+Period hotkey-overlay-title="Column: expel bottom window" { expel-window-from-column; }
 
-    Mod+R { switch-preset-column-width; }
-    Mod+Shift+R { switch-preset-window-height; }
-    Mod+Ctrl+R { reset-window-height; }
-    Mod+F { maximize-column; }
-    Mod+Shift+F hotkey-overlay-title="Fullscreen window" { fullscreen-window; }
+    Mod+R hotkey-overlay-title="Size: cycle column width presets" { switch-preset-column-width; }
+    Mod+Shift+R hotkey-overlay-title="Size: cycle window height presets" { switch-preset-window-height; }
+    Mod+Ctrl+R hotkey-overlay-title="Size: reset window height" { reset-window-height; }
+    Mod+F hotkey-overlay-title="Size: maximize column" { maximize-column; }
+    Mod+Shift+F hotkey-overlay-title="Window: fullscreen" { fullscreen-window; }
 
     // Expand the focused column to space not taken up by other fully visible columns.
     // Makes the column "fill the rest of the space".
-    Mod+Ctrl+F { expand-column-to-available-width; }
+    Mod+Ctrl+F hotkey-overlay-title="Size: fill available width" { expand-column-to-available-width; }
 
-    Mod+C { center-column; }
+    Mod+C hotkey-overlay-title="Column: center" { center-column; }
 
     // Center all fully visible columns on screen.
-    Mod+Ctrl+C { center-visible-columns; }
+    Mod+Ctrl+C hotkey-overlay-title="Column: center all visible" { center-visible-columns; }
 
     // Finer width adjustments.
     // This command can also:
@@ -758,21 +824,21 @@ binds {
     // * adjust width as a percentage of screen width: "-10%" or "+10%"
     // Pixel sizes use logical, or scaled, pixels. I.e. on an output with scale 2.0,
     // set-column-width "100" will make the column occupy 200 physical screen pixels.
-    Mod+Minus { set-column-width "-5%"; }
-    Mod+Equal { set-column-width "+5%"; }
+    Mod+Minus hotkey-overlay-title="Size: column width -5%" { set-column-width "-5%"; }
+    Mod+Equal hotkey-overlay-title="Size: column width +5%" { set-column-width "+5%"; }
 
     // Finer height adjustments when in column with other windows.
-    Mod+Shift+Minus { set-window-height "-5%"; }
-    Mod+Shift+Equal { set-window-height "+5%"; }
+    Mod+Shift+Minus hotkey-overlay-title="Size: window height -5%" { set-window-height "-5%"; }
+    Mod+Shift+Equal hotkey-overlay-title="Size: window height +5%" { set-window-height "+5%"; }
 
     // Move the focused window between the floating and the tiling layout.
-    Mod+V       { toggle-window-floating; }
-    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+    Mod+V hotkey-overlay-title="Window: toggle floating" { toggle-window-floating; }
+    Mod+Shift+V hotkey-overlay-title="Focus: switch floating/tiling" { switch-focus-between-floating-and-tiling; }
 
     // Toggle tabbed column display mode.
     // Windows in this column will appear as vertical tabs,
     // rather than stacked on top of each other.
-    Mod+W { toggle-column-tabbed-display; }
+    Mod+W hotkey-overlay-title="Column: toggle tabbed" { toggle-column-tabbed-display; }
 
     // Actions to switch layouts.
     // Note: if you uncomment these, make sure you do NOT have
@@ -782,9 +848,9 @@ binds {
     // Mod+Space       { switch-layout "next"; }
     // Mod+Shift+Space { switch-layout "prev"; }
 
-    Print { screenshot; }
-    Ctrl+Print { screenshot-screen; }
-    Alt+Print { screenshot-window; }
+    Print hotkey-overlay-title="Screenshot: interactive" { screenshot; }
+    Ctrl+Print hotkey-overlay-title="Screenshot: screen" { screenshot-screen; }
+    Alt+Print hotkey-overlay-title="Screenshot: window" { screenshot-window; }
 
     // Applications such as remote-desktop clients and software KVM switches may
     // request that niri stops processing the keyboard shortcuts defined here
@@ -794,15 +860,16 @@ binds {
     //
     // The allow-inhibiting=false property can be applied to other binds as well,
     // which ensures niri always processes them, even when an inhibitor is active.
-    Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+    Mod+Escape hotkey-overlay-title="Session: toggle shortcut inhibit" allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
 
     // The quit action will show a confirmation dialog to avoid accidental exits.
-    Mod+Shift+E { quit; }
+    Mod+Shift+E hotkey-overlay-title="Session: quit niri" { quit; }
+    // Session: quit niri
     Ctrl+Alt+Delete { quit; }
 
     // Powers off the monitors. To turn them back on, do any input like
     // moving the mouse or pressing any other key.
-    Mod+Shift+P { power-off-monitors; }
+    Mod+Shift+P hotkey-overlay-title="Session: power off monitors" { power-off-monitors; }
 }
 
 include optional=true "_opacity.kdl"
