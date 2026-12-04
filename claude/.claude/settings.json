@@ -1,4 +1,9 @@
 {
+  "permissions": {
+    "allow": [
+      "Tabularis"
+    ]
+  },
   "model": "opus",
   "hooks": {
     "PreToolUse": [
@@ -29,6 +34,13 @@
     "type": "command",
     "command": "~/.claude/statusline.sh"
   },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true,
+    "lua-lsp@claude-plugins-official": true,
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "gopls-lsp@claude-plugins-official": true
+  },
+  "alwaysThinkingEnabled": true,
   "modelSettings": {
     "claude-opus-5": {
       "effortLevel": "high",
@@ -65,6 +77,8 @@
   },
   "autoMemoryEnabled": true,
   "theme": "dark",
+  "autoUpdatesChannel": "stable",
   "editorMode": "vim",
+  "remoteControlAtStartup": false,
   "agentPushNotifEnabled": true
 }
