@@ -75,9 +75,9 @@
       "autoCompactWindow": 1000000
     }
   },
+  "autoUpdatesChannel": "stable",
   "autoMemoryEnabled": true,
   "theme": "dark",
-  "autoUpdatesChannel": "stable",
   "editorMode": "vim",
   "remoteControlAtStartup": false,
   "agentPushNotifEnabled": true

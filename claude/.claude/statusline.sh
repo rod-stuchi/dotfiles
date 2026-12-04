@@ -13,7 +13,10 @@ sep() { grey '━'; }
 pct() { local p=${1%.*}; local c=32; [ "$p" -ge 50 ] && c=33; [ "$p" -ge 80 ] && c=31; printf '\033[%sm%s%%\033[0m' "$c" "$p"; }
 out=''
 [ -n "$SSH_TTY" ] && out=$(printf '\033[32m%s@%s\033[0m\033[1m:\033[0m' "$(whoami)" "$(hostname -s)")
-out="$out$(printf '\033[1;34m%s\033[0m' "$(basename "$cwd")")"
+# long dir names (e.g. branch-named worktrees) move to a second line instead
+dir=$(basename "$cwd"); max=${STATUSLINE_DIR_MAX:-32}
+long=; [ "${#dir}" -gt "$max" ] && long=1
+[ -z "$long" ] && out="$out$(printf '\033[1;34m%s\033[0m' "$dir")"
 [ -n "$model" ] && out="$out$(grey "$model${effort:+ ($effort)}")"
 [ -n "$used" ] && out="$out$(grey "$(printf 'ctx:%.0f%%' "$used")")"
 if [ -n "$h5$d7" ]; then
@@ -22,4 +25,10 @@ if [ -n "$h5$d7" ]; then
   [ -n "$d7" ] && out="$out$(grey '7d:')$(pct "$d7")"
 fi
 [ -n "$cost" ] && out="$out$(sep)$(grey "$(printf 'Cost ($%.2f)' "$cost")")"
+out="${out# }"
+# second line only when the name was too long: full git branch (fallback: dir name)
+if [ -n "$long" ]; then
+  branch=$(git -C "$cwd" --no-optional-locks branch --show-current 2>/dev/null)
+  out="$out"$'\n'"$(printf '\033[35m %s\033[0m' "${branch:-$dir}")"
+fi
 printf '%s' "$out"
