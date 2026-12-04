@@ -5,8 +5,10 @@ Documentation=man:ssh-agent(1) man:ssh-add(1) man:ssh(1)
 
 [Service]
 Environment=SSH_AUTH_SOCK=%t/ssh-agent.socket
-# -t 18000 = 5 hours
-ExecStart=/usr/bin/ssh-agent -D -a ${SSH_AUTH_SOCK} -t 18000
+# -t 18000  = 5 hours
+# -t 43200  = 60 * 60 * 12 (12 hours)
+# -t 259200 = 60 * 60 * 72 (72 hours)
+ExecStart=/usr/bin/ssh-agent -D -a ${SSH_AUTH_SOCK} -t 259200
 SuccessExitStatus=2
 Type=simple
 
