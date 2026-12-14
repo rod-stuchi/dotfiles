@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Two-line branch listing, most recent first. Statuses match `git bbw`, except
+# that a branch equal to the base that had commits of its own shows ✓ here.
+#   line 1: status, * here / + other worktree, branch, hash, age, state vs main/master
+#   line 2: worktree path → upstream [track]
+# Extra arguments go to `git branch`, e.g. git bb --list 'bugfix/*'
+set -uo pipefail
+
+# Base branch: $GIT_BB_BASE, else origin/HEAD's branch, else main, else master
+default_base() {
+  local head b
+  head=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
+  for b in "${head#origin/}" main master; do
+    [ -n "$b" ] && git show-ref --verify --quiet "refs/heads/$b" && { echo "$b"; return; }
+  done
+  for b in "$head" origin/main origin/master; do
+    [ -n "$b" ] && git rev-parse --verify --quiet "$b^{commit}" >/dev/null && { echo "$b"; return; }
+  done
+  return 1
+}
+base=${GIT_BB_BASE:-}
+[ -n "$base" ] || base=$(default_base) || { echo "git bb: no main or master branch found, set GIT_BB_BASE" >&2; exit 1; }
+
+# A branch equal to the base (nothing ahead or behind) is either merged by a
+# fast-forward or just created; its reflog tells: anything besides being
+# created or renamed (commits, merges, resets) means it had work, now in base.
+had_work() {
+  local log
+  # Read it whole first: `grep -q` stops at its first match, and with pipefail
+  # a reflog killed by SIGPIPE would fail the check at random.
+  log=$(git reflog show --format=%gs "refs/heads/$1" -- 2>/dev/null) || return 1
+  [ -n "$log" ] && grep -Eiqv '^branch: (created from|renamed)' <<<"$log"
+}
+
+# Always coloured, so `git bb | less -R` keeps colours
+green=$'\e[32m' yellow=$'\e[33m' red=$'\e[31m' cyan=$'\e[36m' bold=$'\e[1m' dim=$'\e[2m' reset=$'\e[m'
+
+git branch --sort=-committerdate "$@" \
+  --format="%(HEAD)%1f%(refname:short)%1f%(objectname:short)%1f%(committerdate:relative)%1f%(ahead-behind:$base)%1f%(worktreepath)%1f%(upstream:short)%1f%(upstream:track)" |
+  while IFS=$'\x1f' read -r head branch hash age ab wt upstream track; do
+    ahead=${ab%% *}
+    behind=${ab##* }
+
+    if [ "$head" = "*" ]; then
+      marker="*"
+    elif [ -n "$wt" ]; then
+      marker="+"
+    else
+      marker=" "
+    fi
+
+    gone=0
+    [ "$track" = "[gone]" ] && gone=1
+    note=""
+    if [ "$branch" = "$base" ]; then
+      icon=" "
+    elif [ -n "$wt" ] && [ ! -d "$wt" ]; then
+      icon="${red}✗${reset}"
+      note="${red}worktree folder missing → prune${reset}"
+    elif [ "$ahead" -eq 0 ] && { [ "$gone" -eq 1 ] || { [ -z "$upstream" ] && [ "$behind" -gt 0 ]; }; }; then
+      icon="${green}✓${reset}"
+    elif [ "$ahead" -eq 0 ] && [ "$behind" -eq 0 ] && [ -z "$upstream" ] && had_work "$branch"; then
+      icon="${green}✓${reset}"
+      note="${dim}same commit as $base${reset}"
+    elif [ "$ahead" -gt 0 ] && [ "$gone" -eq 1 ]; then
+      icon="${yellow}●${reset}"
+      note="${yellow}↑$ahead not in $base, remote gone, check before deleting${reset}"
+    else
+      icon="${cyan}●${reset}"
+      if [ "$ahead" -gt 0 ]; then
+        note="↑$ahead ↓$behind"
+      elif [ -z "$upstream" ]; then
+        note="no commits yet"
+      else
+        note="no commits ahead of $base"
+      fi
+    fi
+
+    printf '%s %s %s%s%s %s%s%s %s%s%s%s\n' "$icon" "$marker" "$bold$green" "$branch" "$reset" \
+      "$yellow" "$hash" "$reset" "$dim" "$age" "$reset" "${note:+ · $note}"
+
+    line2=""
+    [ -n "$wt" ] && line2="$cyan${wt/#"$HOME"/\~}$reset "
+    if [ -n "$upstream" ]; then
+      line2="$line2→ $upstream${track:+ $red$track$reset}"
+    else
+      line2="$line2$dim(no upstream)$reset"
+    fi
+    printf '    %s\n' "$line2"
+  done
+
+printf '\n%s✓%s merged   %s●%s wip   %s✗%s worktree missing   * here   + other worktree   %syellow = needs a look%s\n' \
+  "$green" "$reset" "$cyan" "$reset" "$red" "$reset" "$yellow" "$reset"

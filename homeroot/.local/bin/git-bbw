@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Linked worktrees, sorted by folder: ✓ merged  ● wip  ✗ missing
+#   git bbw        report
+#   git bbw -v     also list the files that would be backed up
+#   git bbw --rm   back up local files to <main>/_tasks/<folder>/, remove the removable merged ones, prune missing
+set -uo pipefail
+
+# Base branch: $GIT_BB_BASE, else origin/HEAD's branch, else main, else master
+default_base() {
+  local head b
+  head=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)
+  for b in "${head#origin/}" main master; do
+    [ -n "$b" ] && git show-ref --verify --quiet "refs/heads/$b" && { echo "$b"; return; }
+  done
+  for b in "$head" origin/main origin/master; do
+    [ -n "$b" ] && git rev-parse --verify --quiet "$b^{commit}" >/dev/null && { echo "$b"; return; }
+  done
+  return 1
+}
+base=${GIT_BB_BASE:-}
+[ -n "$base" ] || base=$(default_base) || { echo "git bbw: no main or master branch found, set GIT_BB_BASE" >&2; exit 1; }
+verbose=0
+remove=0
+for arg in "$@"; do
+  case $arg in
+    -v | --verbose) verbose=1 ;;
+    --rm) remove=1 ;;
+    -h | --help) sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) echo "git bbw: unknown option $arg" >&2; exit 2 ;;
+  esac
+done
+
+# The first `git worktree list` entry is the original checkout, same rule as lib/tasks/bootstrap.rake
+main=$(git worktree list --porcelain 2>/dev/null | awk '/^worktree /{print substr($0, 10); exit}')
+[ -n "$main" ] || { echo "git bbw: not in a git repository" >&2; exit 1; }
+parent=$(dirname "$main")
+
+if [ -t 1 ]; then
+  green=$'\e[32m' yellow=$'\e[33m' red=$'\e[31m' cyan=$'\e[36m' bold=$'\e[1m' dim=$'\e[2m' reset=$'\e[m'
+else
+  green='' yellow='' red='' cyan='' bold='' dim='' reset=''
+fi
+
+# Regenerable or heavy paths that are never worth backing up
+excludes=(
+  ':(exclude)frontend/node_modules' ':(exclude)node_modules' ':(exclude)log' ':(exclude)tmp'
+  ':(exclude)coverage' ':(exclude).ruby-lsp' ':(exclude)frontend/e2e'
+  ':(exclude)frontend/test-results' ':(exclude)frontend/playwright-report'
+  ':(exclude,glob)**/.DS_Store'
+)
+
+plural() { # count word
+  if [ "$1" -eq 1 ]; then echo "1 $2"; else echo "$1 $2s"; fi
+}
+
+same_file() {
+  if [ -L "$1" ]; then
+    [ -L "$2" ] && [ "$(readlink "$1")" = "$(readlink "$2")" ]
+  else
+    [ -f "$2" ] && [ ! -L "$2" ] && cmp -s "$1" "$2"
+  fi
+}
+
+# NUL-separated untracked + ignored files of worktree $1, minus identical copies of the main worktree's
+backup_files() {
+  local f
+  git -C "$1" ls-files -z --others -- . "${excludes[@]}" | while IFS= read -r -d '' f; do
+    same_file "$1/$f" "$main/$f" || printf '%s\0' "$f"
+  done
+}
+
+print_entry() { # icon-colour icon folder branch age note
+  printf '%s%s%s %s%s%s\n  %s · %s%s%s · %s\n' "$1" "$2" "$reset" "$bold" "$3" "$reset" "$4" "$dim" "$5" "$reset" "$6"
+}
+
+# Folder = path relative to the main worktree's parent, e.g. duo/pr-5
+entries=$(git -C "$main" for-each-ref refs/heads \
+  --format="%(worktreepath)%1f%(refname:short)%1f%(ahead-behind:$base)%1f%(upstream:short)%1f%(upstream:track)%1f%(committerdate:relative)" |
+  while IFS=$'\x1f' read -r wt rest; do
+    { [ -z "$wt" ] || [ "$wt" = "$main" ]; } && continue
+    case $wt in "$parent"/*) folder=${wt#"$parent"/} ;; *) folder=${wt/#"$HOME"/\~} ;; esac
+    printf '%s\x1f%s\x1f%s\n' "$folder" "$wt" "$rest"
+  done | sort -f -t $'\x1f' -k1,1)
+
+removable=()
+merged=0
+wip=0
+missing=0
+
+while IFS=$'\x1f' read -r folder wt branch ab upstream track age; do
+  [ -n "$folder" ] || continue
+  ahead=${ab%% *}
+  behind=${ab##* }
+
+  if [ ! -d "$wt" ]; then
+    missing=$((missing + 1))
+    print_entry "$red" "✗" "$folder" "$branch" "$age" "${red}folder missing → prune${reset}"
+    continue
+  fi
+
+  modified=$(git -C "$wt" status --porcelain --untracked-files=no | wc -l | tr -d ' ')
+  gone=0
+  [ "$track" = "[gone]" ] && gone=1
+
+  # Merged = no commits outside the base branch, and no live remote branch (deleted, or never tracked one)
+  if [ "$ahead" -eq 0 ] && { [ "$gone" -eq 1 ] || { [ -z "$upstream" ] && [ "$behind" -gt 0 ]; }; }; then
+    merged=$((merged + 1))
+    if [ "$modified" -gt 0 ]; then
+      print_entry "$yellow" "✓" "$folder" "$branch" "$age" "${yellow}$(plural "$modified" "modified tracked file"), kept${reset}"
+    else
+      count=$(backup_files "$wt" | tr -cd '\0' | wc -c | tr -d ' ')
+      if [ "$count" -eq 0 ]; then note="${dim}nothing to back up${reset}"; else note="$(plural "$count" file) to back up"; fi
+      removable+=("$folder"$'\x1f'"$wt"$'\x1f'"$branch")
+      print_entry "$green" "✓" "$folder" "$branch" "$age" "$note"
+    fi
+  else
+    wip=$((wip + 1))
+    colour=$cyan
+    if [ "$ahead" -gt 0 ] && [ "$gone" -eq 1 ]; then
+      colour=$yellow
+      note="${yellow}↑$ahead not in $base, remote gone, check before deleting${reset}"
+    elif [ "$ahead" -gt 0 ]; then
+      note="↑$ahead ↓$behind"
+    elif [ -z "$upstream" ]; then
+      note="no commits yet"
+    else
+      note="no commits ahead of $base"
+    fi
+    [ "$modified" -gt 0 ] && note="$note · $(plural "$modified" "modified tracked file")"
+    print_entry "$colour" "●" "$folder" "$branch" "$age" "$note"
+  fi
+
+  if [ "$verbose" -eq 1 ]; then
+    backup_files "$wt" | while IFS= read -r -d '' f; do printf '      %s%s%s\n' "$dim" "$f" "$reset"; done
+  fi
+done <<<"$entries"
+
+printf '\n%s✓%s merged: %d (%d removable)   %s●%s wip: %d   %s✗%s missing: %d   %syellow = needs a look, never removed%s\n' \
+  "$green" "$reset" "$merged" "${#removable[@]}" "$cyan" "$reset" "$wip" "$red" "$reset" "$missing" "$yellow" "$reset"
+
+if [ "$remove" -eq 0 ]; then
+  [ "${#removable[@]}" -gt 0 ] || [ "$missing" -gt 0 ] &&
+    printf '%sgit bbw --rm   backs up to _tasks/ and removes the green ✓ worktrees%s\n' "$dim" "$reset"
+  exit 0
+fi
+
+[ "${#removable[@]}" -gt 0 ] || [ "$missing" -gt 0 ] || exit 0
+printf 'Remove %s (backing up to %s/_tasks/) and prune %d missing? [y/N] ' \
+  "$(plural "${#removable[@]}" "merged worktree")" "${main/#"$HOME"/\~}" "$missing"
+read -r answer
+[[ $answer == [yY]* ]] || { echo "Nothing removed."; exit 0; }
+
+ts=$(date +%Y%m%d-%H%M%S)
+removed=0
+skipped=0
+backed_up=0
+here=$(pwd -P)
+
+for entry in "${removable[@]}"; do
+  IFS=$'\x1f' read -r folder wt branch <<<"$entry"
+  case "$PWD/" in "$wt"/*) inside=1 ;; *) case "$here/" in "$wt"/*) inside=1 ;; *) inside=0 ;; esac ;; esac
+  if [ "$inside" -eq 1 ]; then
+    printf '%sskipped %s: you are inside it%s\n' "$yellow" "$folder" "$reset"
+    skipped=$((skipped + 1))
+    continue
+  fi
+
+  dest="$main/_tasks/${folder//\//-}"
+  ok=1
+  n=0
+  while IFS= read -r -d '' f; do
+    target="$dest/$f"
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      if same_file "$wt/$f" "$target"; then n=$((n + 1)); continue; fi
+      target="$target.bak-$ts"
+    fi
+    if mkdir -p "$(dirname "$target")" && cp -pP "$wt/$f" "$target" && same_file "$wt/$f" "$target"; then
+      n=$((n + 1))
+    else
+      printf '%s  backup failed: %s%s\n' "$red" "$f" "$reset"
+      ok=0
+    fi
+  done < <(backup_files "$wt")
+
+  if [ "$ok" -eq 0 ]; then
+    printf '%sskipped %s: backup incomplete, worktree kept%s\n' "$yellow" "$folder" "$reset"
+    skipped=$((skipped + 1))
+    continue
+  fi
+  if ! git -C "$main" worktree remove --force "$wt"; then
+    printf '%sskipped %s: git worktree remove failed%s\n' "$yellow" "$folder" "$reset"
+    skipped=$((skipped + 1))
+    continue
+  fi
+  branch_note="branch deleted"
+  git -C "$main" branch -d "$branch" >/dev/null 2>&1 || branch_note="${yellow}branch kept (git branch -d refused)${reset}"
+
+  removed=$((removed + 1))
+  backed_up=$((backed_up + n))
+  if [ "$n" -gt 0 ]; then note="$(plural "$n" file) → ${dest/#"$HOME"/\~}"; else note="nothing to back up"; fi
+  printf '%sremoved%s %s · %s · %s\n' "$green" "$reset" "$folder" "$branch_note" "$note"
+done
+
+if [ "$missing" -gt 0 ]; then
+  git -C "$main" worktree prune && printf '%spruned%s %s\n' "$green" "$reset" "$(plural "$missing" "missing worktree")"
+fi
+
+printf '\n%d removed · %s backed up · %d skipped\n' "$removed" "$(plural "$backed_up" file)" "$skipped"
