@@ -69,13 +69,27 @@ backup_files() {
   done
 }
 
+# A branch equal to the base (nothing ahead or behind) was either merged by a
+# fast-forward, or never had work of its own. Its reflog tells: merged only if
+# the branch made its current tip itself (commit, rebase, cherry-pick), not if
+# it got there by being created, renamed, reset or fast-forwarded onto the base.
+# Stricter than "had any commits" on purpose: --rm deletes the branch and its
+# reflog, which would lose commits thrown away by a reset.
+made_tip() { # branch full-tip-sha
+  local log
+  # Read it whole first: `grep -q` stops at its first match, and with pipefail
+  # a reflog killed by SIGPIPE would fail the check at random.
+  log=$(git -C "$main" reflog show --format='%H %gs' "refs/heads/$1" -- 2>/dev/null) || return 1
+  grep -Eiq "^$2 (commit|rebase|cherry-pick)" <<<"$log"
+}
+
 print_entry() { # icon-colour icon folder branch age note
   printf '%s%s%s %s%s%s\n  %s · %s%s%s · %s\n' "$1" "$2" "$reset" "$bold" "$3" "$reset" "$4" "$dim" "$5" "$reset" "$6"
 }
 
 # Folder = path relative to the main worktree's parent, e.g. duo/pr-5
 entries=$(git -C "$main" for-each-ref refs/heads \
-  --format="%(worktreepath)%1f%(refname:short)%1f%(ahead-behind:$base)%1f%(upstream:short)%1f%(upstream:track)%1f%(committerdate:relative)" |
+  --format="%(worktreepath)%1f%(refname:short)%1f%(objectname)%1f%(ahead-behind:$base)%1f%(upstream:short)%1f%(upstream:track)%1f%(committerdate:relative)" |
   while IFS=$'\x1f' read -r wt rest; do
     { [ -z "$wt" ] || [ "$wt" = "$main" ]; } && continue
     case $wt in "$parent"/*) folder=${wt#"$parent"/} ;; *) folder=${wt/#"$HOME"/\~} ;; esac
@@ -87,7 +101,7 @@ merged=0
 wip=0
 missing=0
 
-while IFS=$'\x1f' read -r folder wt branch ab upstream track age; do
+while IFS=$'\x1f' read -r folder wt branch sha ab upstream track age; do
   [ -n "$folder" ] || continue
   ahead=${ab%% *}
   behind=${ab##* }
@@ -102,14 +116,20 @@ while IFS=$'\x1f' read -r folder wt branch ab upstream track age; do
   gone=0
   [ "$track" = "[gone]" ] && gone=1
 
-  # Merged = no commits outside the base branch, and no live remote branch (deleted, or never tracked one)
-  if [ "$ahead" -eq 0 ] && { [ "$gone" -eq 1 ] || { [ -z "$upstream" ] && [ "$behind" -gt 0 ]; }; }; then
+  # Merged = no commits outside the base branch, and no live remote branch (deleted, or never tracked one).
+  # With no upstream and level with the base, it must have made that tip itself (a fast-forward merge).
+  same=0
+  [ "$ahead" -eq 0 ] && [ "$behind" -eq 0 ] && [ -z "$upstream" ] && made_tip "$branch" "$sha" && same=1
+  if [ "$ahead" -eq 0 ] && { [ "$gone" -eq 1 ] || { [ -z "$upstream" ] && [ "$behind" -gt 0 ]; } || [ "$same" -eq 1 ]; }; then
     merged=$((merged + 1))
+    same_note=""
+    [ "$same" -eq 1 ] && same_note=" · ${dim}same commit as $base${reset}"
     if [ "$modified" -gt 0 ]; then
-      print_entry "$yellow" "✓" "$folder" "$branch" "$age" "${yellow}$(plural "$modified" "modified tracked file"), kept${reset}"
+      print_entry "$yellow" "✓" "$folder" "$branch" "$age" "${yellow}$(plural "$modified" "modified tracked file"), kept${reset}$same_note"
     else
       count=$(backup_files "$wt" | tr -cd '\0' | wc -c | tr -d ' ')
       if [ "$count" -eq 0 ]; then note="${dim}nothing to back up${reset}"; else note="$(plural "$count" file) to back up"; fi
+      note="$note$same_note"
       removable+=("$folder"$'\x1f'"$wt"$'\x1f'"$branch")
       print_entry "$green" "✓" "$folder" "$branch" "$age" "$note"
     fi
