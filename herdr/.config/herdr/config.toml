@@ -198,7 +198,7 @@ auto_switch = false
 # delivery = "off"
 # delay_seconds = 1
 
-delivery = "terminal"
+delivery = "herdr"
 [ui.toast.herdr]
 # position = "bottom-right"
 

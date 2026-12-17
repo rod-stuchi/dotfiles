@@ -13,10 +13,30 @@ sep() { grey '━'; }
 pct() { local p=${1%.*}; local c=32; [ "$p" -ge 50 ] && c=33; [ "$p" -ge 80 ] && c=31; printf '\033[%sm%s%%\033[0m' "$c" "$p"; }
 out=''
 [ -n "$SSH_TTY" ] && out=$(printf '\033[32m%s@%s\033[0m\033[1m:\033[0m' "$(whoami)" "$(hostname -s)")
-# long dir names (e.g. branch-named worktrees) move to a second line instead
-dir=$(basename "$cwd"); max=${STATUSLINE_DIR_MAX:-32}
-long=; [ "${#dir}" -gt "$max" ] && long=1
-[ -z "$long" ] && out="$out$(printf '\033[1;34m%s\033[0m' "$dir")"
+# git: the repository (its main checkout's folder, also from inside a worktree), the folder within it,
+# the branch, and whether this is a linked worktree (its git dir differs from the common one)
+top=$(git -C "$cwd" --no-optional-locks rev-parse --show-toplevel 2>/dev/null)
+repo=; sub=; branch=; wt=
+if [ -n "$top" ]; then
+  common=$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  gitdir=$(git -C "$cwd" rev-parse --path-format=absolute --git-dir 2>/dev/null)
+  repo=$(basename "$(dirname "$common")")
+  case "$cwd" in "$top"/*) sub=${cwd#"$top"} ;; esac  # not through a symlink
+  branch=$(git -C "$cwd" --no-optional-locks branch --show-current 2>/dev/null)
+  [ -z "$branch" ] && branch="detached $(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)"
+  if [ "$gitdir" != "$common" ]; then
+    wt=🌳; [ "$(basename "$top")" != "$branch" ] && wt="🌳 $(basename "$top")"
+  fi
+fi
+dir=${repo:-$(basename "$cwd")}
+out="$out$(printf '\033[1;34m%s\033[0m' "$dir")"
+[ -n "$sub" ] && out="$out$(printf '\033[38;5;243m%s\033[0m' "$sub")"
+# the branch (and the worktree tag) on this line, or on a second one when long
+tag=; [ -n "$branch" ] && tag=$(printf ' \033[35m%s\033[0m' "$branch")
+[ -n "$wt" ] && tag="$tag$(printf ' \033[1;33m%s\033[0m' "$wt")"
+max=${STATUSLINE_BRANCH_MAX:-32}
+long=; [ "${#branch}" -gt "$max" ] && long=1
+[ -z "$long" ] && out="$out$tag"
 [ -n "$model" ] && out="$out$(grey "$model${effort:+ ($effort)}")"
 [ -n "$used" ] && out="$out$(grey "$(printf 'ctx:%.0f%%' "$used")")"
 if [ -n "$h5$d7" ]; then
@@ -26,9 +46,6 @@ if [ -n "$h5$d7" ]; then
 fi
 [ -n "$cost" ] && out="$out$(sep)$(grey "$(printf 'Cost ($%.2f)' "$cost")")"
 out="${out# }"
-# second line only when the name was too long: full git branch (fallback: dir name)
-if [ -n "$long" ]; then
-  branch=$(git -C "$cwd" --no-optional-locks branch --show-current 2>/dev/null)
-  out="$out"$'\n'"$(printf '\033[35m %s\033[0m' "${branch:-$dir}")"
-fi
+# second line only when the branch's name was too long
+[ -n "$long" ] && out="$out"$'\n'"${tag# }"
 printf '%s' "$out"
