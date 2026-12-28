@@ -5,6 +5,7 @@
     ]
   },
   "model": "opus",
+  "cleanupPeriodDays": 3650,
   "hooks": {
     "PreToolUse": [
       {
