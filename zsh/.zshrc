@@ -534,6 +534,10 @@ function export-all() {
   export-anthropic
 }
 
+english() {
+  codex exec resume --skip-git-repo-check "01a0445d-a939-75f0-ba99-4508a3286353" "$*"
+}
+
 function yy() {
   local tmp="$(mktemp -t "yazi-cwd.XXXXXX")"
   yazi "$@" --cwd-file="$tmp"

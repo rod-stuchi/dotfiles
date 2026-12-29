@@ -124,6 +124,32 @@ alias gp="git push"
 alias grc="git rebase --continue"
 alias gpp="git pull --prune"
 alias glb="git log --graph --oneline --branches"
+git_log_signatures() {
+  git log --format='%h %G? %s' "$@" && printf '\nG means a good signature, N means unsigned.\n'
+}
+alias glsig="git_log_signatures"
+git_log_signatures_dates() {
+  git log --format='%G? %ad | %cd | %s' --date=iso-strict "$@" && printf '\nG means a good signature, N means unsigned. Dates are author | committer.\n'
+}
+alias glsigd="git_log_signatures_dates"
+# Re-sign commits, keeping each commit's author and committer dates.
+# Usage: gresign          rewrite the whole history (--root)
+#        gresign <base>   rewrite only the commits after <base>, e.g. origin/master
+git_resign_keep_dates() {
+  local range=HEAD
+  [[ $# -gt 0 ]] && range="$1..HEAD"
+  if [[ -n "$(git rev-list --merges "$range")" ]]; then
+    print -u2 "gresign: refusing, $range contains merge commits that the rebase would flatten."
+    return 1
+  fi
+  # After each pick, find the original commit in rebase-merge/done and copy its committer date.
+  local keep_date='orig=$(awk '\''$1 == "pick" || $1 == "p" { h = $2 } END { print h }'\'' "$(git rev-parse --git-path rebase-merge/done)") && GIT_COMMITTER_DATE="$(git log -1 --format=%cd --date=raw "$orig")" git commit --amend --no-edit --allow-empty --no-verify -S --quiet'
+  local base=(--root)
+  [[ $# -gt 0 ]] && base=("$1")
+  git rebase --force-rebase --no-update-refs --exec "$keep_date" "${base[@]}" &&
+    printf '\nDone. Check with glsigd, then: git push --force-with-lease\n'
+}
+alias gresign="git_resign_keep_dates"
 alias gll="git log --all --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit"
 balias gcms="git commit -m \""
 balias gcm="git commit"
@@ -144,7 +170,8 @@ alias {df,DF}='df -Th'
 alias t="trans -x 192.168.2.10:8099 en:pt --speak "
 alias p="trans -x 192.168.2.10:8099 pt:en "
 
-alias imgcat="wezterm imgcat --height=20"
+#alias imgcat="wezterm imgcat --height=20"
+alias imgcat="kitten icat"
 
 alias docker_ps="docker ps --format 'table {{.ID}}\t{{.Image}}\t{{.Names}}\t{{.Status}}\t{{.State}}'"
 

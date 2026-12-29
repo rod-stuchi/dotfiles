@@ -63,6 +63,15 @@ background-color=#2292e075
 border-color=#2292e0e1
 format=<span size="13pt">%s</span>\n<span size="12pt"><b>%b</b></span>
 border-size=2
+# The monitor sends icon names (input-keyboard, input-mouse, ...); mako only
+# searches hicolor by default, so point it at the icon themes.
+icon-path=/usr/share/icons/breeze-dark:/usr/share/icons/Adwaita
+
+# Low battery alerts: red like other critical notifications, with a battery bar.
+[app-name="bluetooth-battery-monitor" urgency=critical]
+background-color=#bd2c40cc
+border-color=#741624c8
+progress-color=over #00000055
 
 [app-name="external-monitor-lg"]
 width=200

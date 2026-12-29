@@ -54,6 +54,7 @@ auto_switch = false
 # manifest_check = true
 
 [keys]
+clear_pane = "prefix+shift+c"
 # Prefix key to enter prefix mode (default: "ctrl+b")
 # Examples: "ctrl+b", "f12", "esc", "-"
 # Action bindings use explicit syntax: "prefix+n" requires the prefix;
